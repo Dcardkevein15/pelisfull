@@ -9473,7 +9473,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.__swReloaded = true;
     location.reload();
   });
-  navigator.serviceWorker.register('sw.js?v=20261212-2', { updateViaCache: 'none' }).then(reg => {
+  navigator.serviceWorker.register('sw.js?v=20261212-5', { updateViaCache: 'none' }).then(reg => {
     /* comprobar inmediatamente si hay una versión más reciente */
     reg.update().catch(() => { });
     /* busca versión nueva al volver a la pestaña y cada 10 min,
