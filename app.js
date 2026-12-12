@@ -9470,7 +9470,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.__swReloaded = true;
     location.reload();
   });
-  navigator.serviceWorker.register('sw.js').then(reg => {
+  navigator.serviceWorker.register('sw.js?v=20261212-1', { updateViaCache: 'none' }).then(reg => {
+    /* comprobar inmediatamente si hay una versión más reciente */
+    reg.update().catch(() => { });
     /* busca versión nueva al volver a la pestaña y cada 10 min,
        sin tener que cerrar la app */
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });
