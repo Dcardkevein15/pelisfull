@@ -1,9 +1,9 @@
 ﻿/* XÂ·STREAM service worker â cachea el app shell para carga instantÃ¡nea/offline */
 /* â IMPORTANTE: cualquier cambio visible en la app requiere subir esta versiÃ³n
    (v248 â v249â¦) para que los usuarios reciban los archivos nuevos.            */
-const CACHE = 'xstream-v250';
+const CACHE = 'xstream-v251';
 const OFF_CACHE = 'xstream-offline-v1';   /* ð vÃ­deos descargados âSIEMPRE vivosâ: NUNCA se purge */
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'auth.js', 'chat.js', 'coins.js', 'icon.svg', 'manifest.json', 'social/index.html', 'social.html', 'fondo/premium.mp4'];
+const ASSETS = ['./', 'index.html', 'styles.css?v=20261212-1', 'app.js?v=20261212-1', 'auth.js?v=20261212-1', 'chat.js?v=20261212-1', 'coins.js?v=20261212-1', 'icon.svg', 'manifest.json', 'social/index.html', 'social.html', 'fondo/premium.mp4'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
@@ -58,6 +58,22 @@ self.addEventListener('fetch', e => {
   /* videos y APIs: siempre de la red (nunca cachear streams) */
   if (url.includes('googleapis') || url.includes('drive.google') || url.includes('archive.org')
     || url.includes('gtv-videos-bucket') || (/\.(mp4|webm|mkv|m4v|ts)(\?|$)/i.test(url) && !/fondo\/premium\.mp4/.test(url))) return;
+  /* ARCHIVOS CRÍTICOS: primero red, caché solo como respaldo offline.
+     Evita servir auth.js/app.js/index.html antiguos después de un despliegue. */
+  const path = new URL(url).pathname;
+  const freshPaths = ['/', '/index.html', '/auth.js', '/app.js', '/styles.css', '/coins.js', '/chat.js', '/manifest.json'];
+  if (e.request.method === 'GET' && freshPaths.includes(path)) {
+    e.respondWith(
+      fetch(new Request(e.request, { cache: 'no-store' })).then(res => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy));
+        }
+        return res;
+      }).catch(() => caches.match(e.request).then(hit => hit || caches.match('index.html')))
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       if (e.request.method === 'GET' && res.ok) {
