@@ -8156,14 +8156,28 @@ function showVault(s, ep) {
      continúa exactamente donde iba                                     */
   let inView = true;
   if ('IntersectionObserver' in window && playerEl) {
+    /* Histéresis: no pausar/reanudar al oscilar alrededor de un único
+       porcentaje de visibilidad. Solo pausa al quedar casi fuera y reanuda
+       cuando vuelve a estar claramente visible. Nunca revive el preview
+       después de que el contenido real haya tomado el reproductor. */
     const io = new IntersectionObserver(entries => {
       for (const en of entries) {
-        inView = en.intersectionRatio >= 0.35;
         if (!mq.matches) return;
-        if (inView) bg.play().catch(() => { });
-        else bg.pause();
+        if (wrap.classList.contains('vprem-off') || playerEl.classList.contains('content-on')) {
+          inView = false;
+          bg.pause();
+          continue;
+        }
+        if (en.intersectionRatio <= 0.02) {
+          inView = false;
+          bg.pause();
+        } else if (en.intersectionRatio >= 0.35) {
+          inView = true;
+          bg.play().catch(() => { });
+        }
+        /* entre 2% y 35% se conserva el estado anterior: evita parpadeos */
       }
-    }, { threshold: [0, 0.35, 0.75] });
+    }, { threshold: [0, 0.02, 0.35] });
     io.observe(playerEl);
   }
   applyMode();
