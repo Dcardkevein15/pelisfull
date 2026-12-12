@@ -397,8 +397,27 @@ body.tab-hentai #hxHearts{display:block}
   .episodes-tools .btn-mini{justify-content:center;overflow:hidden;text-overflow:ellipsis}
 }
 @media (max-width:480px){
-  .episodes-tools{grid-template-columns:repeat(3,1fr)}
-  .episodes-tools .btn-mini{padding:7px 5px;font-size:10.5px;gap:4px}
+  .episodes-tools{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    align-items:stretch;
+    justify-items:stretch;
+    gap:8px;
+  }
+  .episodes-tools .btn-mini{
+    width:100%;
+    min-width:0;
+    min-height:40px;
+    display:flex;
+    align-items:center;
+    justify-content:flex-start;
+    text-align:left;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    padding:8px 9px;
+    font-size:10.5px;
+    line-height:1.2;
+    gap:5px;
+  }
 }
 .episodes-hint{
   grid-column:1/-1;text-align:center;color:var(--dim);padding:44px 20px;
@@ -1341,8 +1360,11 @@ body.light .stat-row b{color:#6a9000}
   width:min(380px,46vw);height:auto;aspect-ratio:16/9;z-index:90;
   border-radius:12px;border-color:var(--acid);
   box-shadow:0 20px 50px rgba(0,0,0,.65);
-  animation:up .25s cubic-bezier(.2,1.4,.4,1);
+  /* Sin animación de entrada: evita repintados y destellos del video en móviles. */
+  animation:none;
   overflow:hidden;
+  -webkit-backface-visibility:hidden;
+  backface-visibility:hidden;
 }
 @media (max-width:900px){.player-anchor.mini>.player{width:72vw}}
 .mini-x{
