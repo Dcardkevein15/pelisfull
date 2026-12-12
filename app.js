@@ -3614,6 +3614,8 @@ function loadEpisode(epN, autoplayNow = true) {
   const ep = s.episodes.find(e => e.n === epN);
   if (!ep) return;
   current.ep = epN;
+  /* Apagar cualquier preview residual antes de evaluar el estado real del candado. */
+  if (window.__killPremPreview) window.__killPremPreview();
 
   /* ── SIEMPRE, con o sin candado: ── */
   /* 1. subir al reproductor al instante */
@@ -3709,11 +3711,8 @@ function loadEpisode(epN, autoplayNow = true) {
     els.video.load();
     els.noUrl.classList.remove('hidden');
     els.bigPlay.classList.add('hidden');
-    /* sin contenido real: el preview premium vuelve como relleno del
-       reproductor (único caso donde el candado puede verse sin candado) */
-    const vpremWrap = document.getElementById('vPrem');
-    if (vpremWrap) vpremWrap.classList.remove('vprem-off');
-    if (els.playerArea) els.playerArea.classList.remove('vprem-solo', 'vprem-tap', 'content-on');
+    /* Sin enlace: mantener apagado el preview del candado. */
+    if (window.__killPremPreview) window.__killPremPreview();
     renderEpisodes();
     return;
   }
@@ -8048,8 +8047,6 @@ function showVault(s, ep) {
    · reproducción según el SCROLL: visible → rueda; fuera de vista →
      se pausa y ahorra datos; vuelve → continúa donde iba            */
 (function vPremInit() {
-  /* ⚡ video INTERNO (mismo origen): sin redirects, sin terceros, sin
-     esperas de red externa — arranque instantáneo garantizado           */
   const PREM_VIDEO = 'fondo/premium.mp4';
   const POSTER_KEY = 'xprem-poster';
   const wrap = document.getElementById('vPrem');
@@ -8060,111 +8057,60 @@ function showVault(s, ep) {
   const playerEl = document.getElementById('playerArea');
   if (!wrap || !bg || !playBtn) return;
 
-  /* 🖼 miniatura instantánea si quedó capturada de una visita anterior —
-     misma origen → canvas limpio → la PRIMERA IMAGEN siempre se guarda */
-  try {
-    const savedPoster = localStorage.getItem(POSTER_KEY);
-    if (savedPoster) bg.setAttribute('poster', savedPoster);
-  } catch (e) { }
+  const mq = matchMedia('(max-width:920px) and (orientation:portrait)');
+  /* El preview NO se carga ni se reproduce al abrir la página.
+     Solo __premPreroll puede activarlo para un capítulo realmente bloqueado. */
+  bg.pause();
+  bg.muted = true;
+  bg.preload = 'none';
+  bg.removeAttribute('src');
+  bg.removeAttribute('poster');
+  bg.load();
+  wrap.classList.remove('vprem-active');
+  wrap.classList.add('vprem-off');
 
-  /* 📸 al llegar los datos: pintar el PRIMER FRAME ya (salto a 0.001s)
-     y guardarlo como miniatura — las próximas visitas la muestran
-     ANTES de que la red descargue un solo byte                        */
   const grabFirstFrame = () => {
-    try { bg.currentTime = 0.001; } catch (e) { }
-    if (bg.getAttribute('poster')) return;
     try {
-      if (bg.videoWidth) {
-        const cv = document.createElement('canvas');
-        cv.width = Math.min(bg.videoWidth, 640);
-        cv.height = Math.round(cv.width * bg.videoHeight / bg.videoWidth);
-        cv.getContext('2d').drawImage(bg, 0, 0, cv.width, cv.height);
-        const url = cv.toDataURL('image/jpeg', 0.72);
-        bg.setAttribute('poster', url);
-        try { localStorage.setItem(POSTER_KEY, url); } catch (e) { }
-      }
+      if (bg.getAttribute('poster') || !bg.videoWidth) return;
+      const cv = document.createElement('canvas');
+      cv.width = Math.min(bg.videoWidth, 640);
+      cv.height = Math.round(cv.width * bg.videoHeight / bg.videoWidth);
+      cv.getContext('2d').drawImage(bg, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL('image/jpeg', 0.72);
+      bg.setAttribute('poster', url);
+      try { localStorage.setItem(POSTER_KEY, url); } catch (e) { }
     } catch (e) { }
   };
   bg.addEventListener('loadeddata', grabFirstFrame, { once: true });
-  bg.addEventListener('loadedmetadata', () => { try { bg.currentTime = 0.001; } catch (e) { } }, { once: true });
 
-  /* ═══ 📱 activo SOLO en vertical (max-width 920 + portrait) ═══
-     El video premium SOLO rueda para capítulos BLOQUEADOS. Cuando el
-     video real (película/serie) reproduce, el preview se CORTA COMPLETO:
-     pausa, sin sonido, invisible — cero interferencia.                */
-  const mq = matchMedia('(max-width:920px) and (orientation:portrait)');
   const killPreview = () => {
     bg.pause();
     bg.muted = true;
-    if (playerEl) playerEl.classList.add('vprem-solo');
-    /* 🛡 ocultar la CAPA COMPLETA del preview: sin esto, el último frame
-       del candado (o su póster) quedaba pintado ENCIMA del video real y
-       la barra de progreso del preview seguía visible junto a la del
-       reproductor (dos líneas apiladas). Con vprem-off desaparece todo. */
-    if (wrap) wrap.classList.add('vprem-off');
-    /* 🎬 FORMATO HORIZONTAL: con el video real en escena el reproductor
-       vuelve a 16:9 — la pantalla vertical completa es solo del candado */
-    if (playerEl) playerEl.classList.add('content-on');
-  };
-  /* helper global: loadEpisode apaga el preview al cargar un capítulo
-     desbloqueado (corta audio + oculta la capa al instante)           */
-  window.__killPremPreview = killPreview;
-  /* el video real arranca → MATAR el preview al instante */
-  if (vid) {
-    vid.addEventListener('play', () => { if (mq.matches) killPreview(); });
-    vid.addEventListener('playing', () => { if (mq.matches) killPreview(); });
-  }
-  const applyMode = () => {
-    if (mq.matches) {
-      /* si el capítulo YA está desbloqueado y reproduciendo: preview MUERTO */
-      if (vid && vid.src && !vid.paused) { killPreview(); return; }
-      if (!bg.getAttribute('src')) { bg.src = PREM_VIDEO; bg.load(); }
-      bg.preload = 'auto';
-      bg.loop = false;                   /* UNA sola vez — jamás bucle */
-      bg.muted = false;                  /* 🔊 audio SIEMPRE activo */
-      bg.play().catch(() => { });
-  /* 🛡 si el navegador exige un gesto, el primer toque arranca el video.
-     PERO una vez el preview ya corrió en esta página, JAMÁS se reinicia
-     — ni con toques, ni con clicks, ni por error: queda muerto         */
-  let prerollDead = false;
-  if (!wrap.__touchFallback) {
-    wrap.__touchFallback = 1;
-    document.addEventListener('touchstart', () => {
-      if (mq.matches && bg.paused && inView && !prerollDead && !bg.ended) {
-        bg.play().catch(() => { });
-      }
-    }, { once: false, passive: true });
-    document.addEventListener('click', () => {
-      if (mq.matches && bg.paused && inView && !prerollDead && !bg.ended) {
-        bg.play().catch(() => { });
-      }
-    }, { passive: true });
-  }
-  /* marcar como muerto cuando el preroll termina o el video real arranca */
-  bg.addEventListener('ended', () => { prerollDead = true; });
-  if (vid) vid.addEventListener('play', () => { prerollDead = true; bg.pause(); bg.muted = true; });
-    } else {
-      bg.pause();
-      if (bg.getAttribute('src')) { bg.removeAttribute('src'); bg.load(); }
+    wrap.classList.remove('vprem-active');
+    wrap.classList.add('vprem-off');
+    if (bg.hasAttribute('src')) {
+      bg.removeAttribute('src');
+      bg.load();
+    }
+    if (playerEl) {
+      playerEl.classList.add('vprem-solo', 'content-on');
+      playerEl.classList.remove('vprem-tap');
     }
   };
-  if (mq.addEventListener) mq.addEventListener('change', applyMode);
+  window.__killPremPreview = killPreview;
 
-  /* 📜 reproducción SEGÚN EL SCROLL (vertical): el video INICIA al llegar
-     al área del reproductor, SIGUE reproduciéndose mientras está en
-     pantalla, y al salir de vista se pausa (ahorro de datos) — al volver
-     continúa exactamente donde iba                                     */
+  if (vid) {
+    vid.addEventListener('play', killPreview);
+    vid.addEventListener('playing', killPreview);
+  }
+
+  /* Solo el preview expresamente activado sigue el scroll. */
   let inView = true;
   if ('IntersectionObserver' in window && playerEl) {
-    /* Histéresis: no pausar/reanudar al oscilar alrededor de un único
-       porcentaje de visibilidad. Solo pausa al quedar casi fuera y reanuda
-       cuando vuelve a estar claramente visible. Nunca revive el preview
-       después de que el contenido real haya tomado el reproductor. */
     const io = new IntersectionObserver(entries => {
+      if (!wrap.classList.contains('vprem-active')) return;
       for (const en of entries) {
-        if (!mq.matches) return;
-        if (wrap.classList.contains('vprem-off') || playerEl.classList.contains('content-on')) {
-          inView = false;
+        if (!mq.matches || wrap.classList.contains('vprem-off')) {
           bg.pause();
           continue;
         }
@@ -8173,23 +8119,23 @@ function showVault(s, ep) {
           bg.pause();
         } else if (en.intersectionRatio >= 0.35) {
           inView = true;
-          bg.play().catch(() => { });
+          if (bg.paused && !bg.ended) bg.play().catch(() => { });
         }
-        /* entre 2% y 35% se conserva el estado anterior: evita parpadeos */
       }
     }, { threshold: [0, 0.02, 0.35] });
     io.observe(playerEl);
   }
-  applyMode();
+  if (mq.addEventListener) mq.addEventListener('change', () => {
+    if (!mq.matches) killPreview();
+  });
 
-  /* ➤ el botón dorado alterna REPRODUCIR/PAUSAR del preview (con el
-     candado o sin episodio, el preview es el protagonista). Al terminar
-     el video, vuelve a arrancarlo DESDE CERO con audio               */
   playBtn.addEventListener('click', () => {
-    if (vid && vid.src && !vid.paused) { vid.pause().catch(() => { }); return; }
+    if (!wrap.classList.contains('vprem-active')) return;
+    if (vid && vid.src && !vid.paused) return;
     if (bg.ended) { try { bg.currentTime = 0; } catch (e) { } }
     if (bg.paused) bg.play().catch(() => { }); else bg.pause();
   });
+
   const syncPlay = () => {
     const busy = !!(vid && vid.src && !vid.paused && !vid.ended);
     playBtn.style.display = busy ? 'none' : '';
@@ -8200,6 +8146,7 @@ function showVault(s, ep) {
     vid.addEventListener('loadeddata', syncPlay);
   }
 
+  let driving = vid || bg;
   /* ═══ 🎛 CONTROLES DE REPRODUCTOR NORMAL sobre los DOS videos ═══
      transparentes, solo los menús exactos: play/pausa · barra de
      progreso · tiempo · sonido · pantalla completa. Gobiernan el video
@@ -8209,7 +8156,8 @@ function showVault(s, ep) {
   const vcTime = document.getElementById('vcTime');
   const vcMute = document.getElementById('vcMute');
   const vcFull = document.getElementById('vcFull');
-  let driving = bg;                      /* elemento que gobierna la barra */
+  /* El reproductor real es el predeterminado; el preview solo toma controles durante el pre-roll. */
+  driving = vid || bg;
   if (vid) vid.addEventListener('play', () => { driving = vid; vcSync(); });
   const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const vcSync = () => {
@@ -8269,10 +8217,23 @@ function showVault(s, ep) {
     if (!mq.matches || prerollShown[key] || (vid && vid.src && !vid.paused)) { done(); return; }
     prerollShown[key] = 1;
     driving = bg;
-    /* el preview vuelve a la pantalla: quitar cualquier vprem-off previo
-       y VOLVER al formato vertical completo (el del candado)            */
-    if (wrap) wrap.classList.remove('vprem-off');
-    if (playerEl) { playerEl.classList.remove('vprem-solo', 'vprem-tap'); playerEl.classList.remove('content-on'); }
+    /* Activación explícita: solo se llega aquí tras detectar un capítulo bloqueado. */
+    if (!mq.matches) { done(); return; }
+    if (wrap) {
+      wrap.classList.remove('vprem-off');
+      wrap.classList.add('vprem-active');
+    }
+    if (playerEl) playerEl.classList.remove('vprem-solo', 'vprem-tap', 'content-on');
+    bg.preload = 'auto';
+    bg.muted = false;
+    if (!bg.getAttribute('src')) {
+      try {
+        const savedPoster = localStorage.getItem(POSTER_KEY);
+        if (savedPoster) bg.setAttribute('poster', savedPoster);
+      } catch (e) { }
+      bg.src = PREM_VIDEO;
+      bg.load();
+    }
     let finished = false;
     let cleanupDone = false;
     const cleanup = () => {
@@ -8281,6 +8242,8 @@ function showVault(s, ep) {
       /* solo AQUI se corta el video — cuando terminó TODO su contenido */
       bg.pause();
       bg.muted = true;
+      if (wrap) { wrap.classList.remove('vprem-active'); wrap.classList.add('vprem-off'); }
+      if (bg.hasAttribute('src')) { bg.removeAttribute('src'); bg.load(); }
       if (playerEl) playerEl.classList.remove('vprem-solo', 'vprem-tap');
     };
     const finish = () => {
@@ -9138,6 +9101,12 @@ let miniScrollRaf = 0;
 function updateMiniByScroll() {
   miniScrollRaf = 0;
   if (!els.playerAnchor || !els.playerArea) return;
+  /* En móvil vertical el reproductor ocupa su área completa: no activar
+     el mini-player flotante ni superponerlo durante el scroll. */
+  if (window.matchMedia('(max-width:920px) and (orientation:portrait)').matches) {
+    if (els.playerAnchor.classList.contains('mini')) setMini(false);
+    return;
+  }
   const rect = els.playerAnchor.getBoundingClientRect();
   const playing = isDriveMode() || (els.video.src && !els.video.paused && !els.video.ended);
   const vaultEl = document.getElementById('paywall');
