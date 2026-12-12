@@ -3825,7 +3825,8 @@ body.staff-on #coinsAdminBtn.hidden{display:none!important}
    ═══════════════════════════════════════════════════════════════ */
 
 /* oculto por defecto (escritorio y horizontal jamás lo ven) */
-.vprem{display:none}
+.vprem{display:none!important}
+.vprem.vprem-active{display:block!important}
 .vprem-controls{display:none}
 .player .vprem-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0c13;object-position:center}
 .vprem-play{display:none}
@@ -3877,11 +3878,11 @@ body.staff-on #coinsAdminBtn.hidden{display:none!important}
   }
 
   /* el fondo premium: activo solo en vertical */
-  .vprem{display:block;position:absolute;inset:0;z-index:1;overflow:hidden;border-radius:inherit}
+  .vprem.vprem-active{display:block!important;position:absolute;inset:0;z-index:1;overflow:hidden;border-radius:inherit}
 
   /* ➤ PLAY: centro TRANSPARENTE con aro dorado — el oro rodea, NO tapa */
   .vprem-play{
-    display:grid;place-items:center;
+    display:none;place-items:center;
     position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
     width:92px;height:92px;border-radius:50%;
     background:rgba(6,6,10,.16);                       /* cristal casi invisible */
@@ -3894,6 +3895,7 @@ body.staff-on #coinsAdminBtn.hidden{display:none!important}
     animation:vpremBreath 2.8s ease-in-out infinite;
   }
   .vprem-play svg{margin-left:5px;filter:drop-shadow(0 0 8px rgba(255,210,74,.55))}
+  .vprem.vprem-active .vprem-play{display:grid}
   .vprem-play:active{transform:translate(-50%,-50%) scale(.9)}
   @keyframes vpremBreath{
     0%,100%{box-shadow:0 0 0 7px rgba(255,210,74,.14), 0 0 34px rgba(255,210,74,.28), 0 18px 50px rgba(0,0,0,.55)}
@@ -4073,7 +4075,7 @@ body.staff-on #coinsAdminBtn.hidden{display:none!important}
 .player.vprem-solo .vprem-bottom,
 .player.vprem-solo .vprem-play,
 .player.vprem-solo .vprem-controls{display:none!important}
-.player.vprem-tap .vprem-play{display:grid!important}
+.player.vprem-tap .vprem.vprem-active .vprem-play{display:grid!important}
 /* 🛡 video real en pantalla: la capa del preview se OCULTA COMPLETA
    (última frame del candado + su barra de progreso jamás encima).
    OJO: vprem-off vive en el WRAP (#vPrem), no en .player — el selector
