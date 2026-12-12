@@ -1,7 +1,7 @@
 ﻿/* XÂ·STREAM service worker â cachea el app shell para carga instantÃ¡nea/offline */
 /* â IMPORTANTE: cualquier cambio visible en la app requiere subir esta versiÃ³n
    (v248 â v249â¦) para que los usuarios reciban los archivos nuevos.            */
-const CACHE = 'xstream-v255';
+const CACHE = 'xstream-v256';
 const OFF_CACHE = 'xstream-offline-v1';   /* ð vÃ­deos descargados âSIEMPRE vivosâ: NUNCA se purge */
 const ASSETS = ['./', 'index.html', 'styles.css?v=20261212-4', 'app.js?v=20261212-5', 'auth.js?v=20261212-1', 'chat.js?v=20261212-1', 'coins.js?v=20261212-1', 'icon.svg', 'manifest.json', 'social/index.html', 'social.html'];
 
