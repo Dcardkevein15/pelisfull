@@ -9114,17 +9114,37 @@ function setMini(on) {
   grip.addEventListener('pointerup', () => { dragging = false; els.playerArea.classList.remove('dragging'); });
   grip.addEventListener('pointercancel', () => { dragging = false; els.playerArea.classList.remove('dragging'); });
 })();
-let miniPinned = false; // fijado con doble clic: sobrevive aunque el ancla sea visible
-new IntersectionObserver(entries => {
-  const anchorVisible = entries[0].isIntersecting;
+let miniPinned = false; // fijado manualmente: sobrevive al scroll
+/* Mini-player con histéresis: no alterna al cruzar repetidamente el umbral
+   de visibilidad (causa típica del parpadeo en scroll móvil). Se activa solo
+   cuando el reproductor quedó claramente fuera de pantalla y se desactiva
+   cuando vuelve claramente al área visible. El mismo nodo de video se mueve
+   visualmente; nunca se clona ni se crea un segundo reproductor. */
+let miniScrollRaf = 0;
+function updateMiniByScroll() {
+  miniScrollRaf = 0;
+  if (!els.playerAnchor || !els.playerArea) return;
+  const rect = els.playerAnchor.getBoundingClientRect();
   const playing = isDriveMode() || (els.video.src && !els.video.paused && !els.video.ended);
-  /* 🚫 si la bóveda (candado) está visible, NUNCA activar el mini-player
-     — el video está bloqueado, no tiene sentido que flote por la página  */
   const vaultEl = document.getElementById('paywall');
   const vaultVisible = vaultEl && !vaultEl.classList.contains('hidden');
-  if (!anchorVisible && playing && !vaultVisible) setMini(true);
-  else if ((anchorVisible || vaultVisible) && !miniPinned) setMini(false);
-}, { threshold: 0.15 }).observe(els.playerAnchor);
+  if (vaultVisible) {
+    if (!miniPinned) setMini(false);
+    return;
+  }
+  /* 160px de margen de histéresis evita oscilaciones en el borde del viewport. */
+  if (rect.bottom < -160 && playing) setMini(true);
+  else if (rect.top > 160 && !miniPinned) setMini(false);
+}
+function scheduleMiniUpdate() {
+  if (!miniScrollRaf) miniScrollRaf = requestAnimationFrame(updateMiniByScroll);
+}
+window.addEventListener('scroll', scheduleMiniUpdate, { passive: true });
+window.addEventListener('resize', scheduleMiniUpdate, { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) scheduleMiniUpdate();
+});
+scheduleMiniUpdate();
 els.miniX.addEventListener('click', () => {
   /* ❌ cerrar el mini NO mata el video: antes limpiaba el iframe de
      Drive/Streamtape (pantalla negra al subir) o pausaba el mp4.
@@ -9470,7 +9490,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.__swReloaded = true;
     location.reload();
   });
-  navigator.serviceWorker.register('sw.js?v=20261212-1', { updateViaCache: 'none' }).then(reg => {
+  navigator.serviceWorker.register('sw.js?v=20261212-2', { updateViaCache: 'none' }).then(reg => {
     /* comprobar inmediatamente si hay una versión más reciente */
     reg.update().catch(() => { });
     /* busca versión nueva al volver a la pestaña y cada 10 min,
